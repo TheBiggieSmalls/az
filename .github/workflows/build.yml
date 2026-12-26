@@ -35,8 +35,8 @@ jobs:
                   applicationId 'be.jaroslav.login'
                   minSdk 30
                   targetSdk 33
-                  versionCode 3
-                  versionName '2.1'
+                  versionCode 4
+                  versionName '2.2'
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -105,9 +105,29 @@ jobs:
                       setContentView(t);
                       return;
                   }
-                  if (runtime == null) runtime = GeckoRuntime.create(getApplicationContext());
+                  if (runtime == null) {
+                      // weinig geheugen: zo weinig mogelijk processen
+                      java.io.File cfg = new java.io.File(getFilesDir(), "gecko.yaml");
+                      try {
+                          java.nio.file.Files.write(cfg.toPath(), ("prefs:\n"
+                              + "  dom.ipc.processCount: 1\n"
+                              + "  dom.ipc.processPrelaunch.enabled: false\n"
+                              + "  fission.autostart: false\n"
+                              + "  layers.gpu-process.enabled: false\n").getBytes("UTF-8"));
+                      } catch (java.io.IOException e) {
+                          android.util.Log.w("WatchLogin", "config", e);
+                      }
+                      runtime = GeckoRuntime.create(getApplicationContext(),
+                          new GeckoRuntimeSettings.Builder().configFilePath(cfg.getPath()).build());
+                  }
                   session = new GeckoSession();
-                  session.setContentDelegate(new GeckoSession.ContentDelegate() {});
+                  session.setContentDelegate(new GeckoSession.ContentDelegate() {
+              @Override
+              public void onKill(GeckoSession s) { herlaad(s, url); }
+
+              @Override
+              public void onCrash(GeckoSession s) { herlaad(s, url); }
+          });
                   session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
                       @Override
                       public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s, LoadRequest r) {
@@ -130,10 +150,24 @@ jobs:
                   });
                   session.open(runtime);
                   GeckoView view = new GeckoView(this);
+                  view.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW);
                   view.setSession(session);
                   setContentView(view);
                   view.requestFocus();
                   session.loadUri(url.toString());
+              }
+
+              private int herladen;
+          
+              private void herlaad(GeckoSession s, Uri url) {
+                  android.util.Log.w("WatchLogin", "pagina gestopt, herladen " + herladen);
+                  if (herladen++ >= 2) {
+                      Toast.makeText(this, "Te weinig geheugen", Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  Toast.makeText(this, "Pagina gestopt, opnieuw laden", Toast.LENGTH_SHORT).show();
+                  if (!s.isOpen()) s.open(runtime);
+                  s.loadUri(url.toString());
               }
 
               @Override
