@@ -12,7 +12,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.3.1'
       - name: Maak het project
         run: |
           mkdir -p app/src/main/java/be/jaroslav/login
@@ -22,7 +22,7 @@ jobs:
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
-          plugins { id 'com.android.application' version '8.13.0' apply false }
+          plugins { id 'com.android.application' version '9.1.1' apply false }
           EOF
           echo 'android.useAndroidX=true' > gradle.properties
           echo 'org.gradle.jvmargs=-Xmx4g' >> gradle.properties
@@ -30,7 +30,7 @@ jobs:
           plugins { id 'com.android.application' }
           android {
               namespace 'be.jaroslav.login'
-              compileSdk 36
+              compileSdk 37
               defaultConfig {
                   applicationId 'be.jaroslav.login'
                   minSdk 30
