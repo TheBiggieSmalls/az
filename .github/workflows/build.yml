@@ -1,0 +1,153 @@
+name: Build watch-login APK (GeckoView)
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Maak het project
+        run: |
+          mkdir -p app/src/main/java/be/jaroslav/login
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://maven.mozilla.org/maven2/' } } }
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.13.0' apply false }
+          EOF
+          echo 'android.useAndroidX=true' > gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx4g' >> gradle.properties
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'be.jaroslav.login'
+              compileSdk 36
+              defaultConfig {
+                  applicationId 'be.jaroslav.login'
+                  minSdk 30
+                  targetSdk 33
+                  versionCode 2
+                  versionName '2.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              packaging { jniLibs { useLegacyPackaging true } }
+              splits { abi { enable true; reset(); include 'armeabi-v7a', 'arm64-v8a'; universalApk false } }
+          }
+          dependencies { implementation 'org.mozilla.geckoview:geckoview:157.0.20261005135250' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-feature android:name="android.hardware.type.watch" />
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application android:label="Watch Login"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.APP_BROWSER" />
+                      </intent-filter>
+                      <intent-filter>
+                          <action android:name="android.intent.action.VIEW" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                          <category android:name="android.intent.category.BROWSABLE" />
+                          <data android:scheme="http" />
+                          <data android:scheme="https" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/be/jaroslav/login/MainActivity.java <<'EOF'
+          package be.jaroslav.login;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.widget.TextView;
+          import android.widget.Toast;
+          import org.mozilla.geckoview.*;
+
+          public class MainActivity extends Activity {
+              private static final String NMBS = "be.sncbnmbs.b2cmobapp";
+              private static GeckoRuntime runtime;
+              private GeckoSession session;
+              private boolean canGoBack;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  Uri url = getIntent().getData();
+                  if (url == null) {
+                      TextView t = new TextView(this);
+                      t.setText("Stel in als standaardbrowser en druk in de NMBS-app op Aanmelden.");
+                      t.setGravity(android.view.Gravity.CENTER);
+                      t.setPadding(40, 40, 40, 40);
+                      setContentView(t);
+                      return;
+                  }
+                  if (runtime == null) runtime = GeckoRuntime.create(getApplicationContext());
+                  session = new GeckoSession();
+                  session.setContentDelegate(new GeckoSession.ContentDelegate() {});
+                  session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+                      @Override
+                      public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s, LoadRequest r) {
+                          if (!r.uri.startsWith("belgiantrainmobileapp:")) {
+                              return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                          }
+                          try {
+                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(r.uri)).setPackage(NMBS));
+                              finish();
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "NMBS-app niet bereikt", Toast.LENGTH_LONG).show();
+                          }
+                          return GeckoResult.fromValue(AllowOrDeny.DENY);
+                      }
+
+                      @Override
+                      public void onCanGoBack(GeckoSession s, boolean value) {
+                          canGoBack = value;
+                      }
+                  });
+                  session.open(runtime);
+                  GeckoView view = new GeckoView(this);
+                  view.setSession(session);
+                  setContentView(view);
+                  view.requestFocus();
+                  session.loadUri(url.toString());
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (session != null && canGoBack) session.goBack();
+                  else super.onBackPressed();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (session != null) session.close();
+                  super.onDestroy();
+              }
+          }
+          EOF
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: watch-login-apk
+          path: app/build/outputs/apk/debug/*.apk
