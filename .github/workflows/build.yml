@@ -17,8 +17,8 @@ jobs:
         run: |
           mkdir -p app/src/main/java/be/jaroslav/login
           cat > settings.gradle <<'EOF'
-          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
-          dependencyResolutionManagement { repositories { google(); mavenCentral(); maven { url 'https://maven.mozilla.org/maven2/' } } }
+          pluginManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }; mavenCentral(); maven { url 'https://maven.mozilla.org/maven2/' } } }
           include ':app'
           EOF
           cat > build.gradle <<'EOF'
